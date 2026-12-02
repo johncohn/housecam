@@ -1,0 +1,11 @@
+# Relevant lines from /boot/config.txt on housecam2 (Pi 3B, Raspbian Buster).
+# Force HDMI on even if the TV is off at boot, 720p60 (CEA mode 4).
+hdmi_force_hotplug=1
+hdmi_group=1
+hdmi_mode=4
+dtparam=audio=on
+# Pi 3 uses the legacy (non-KMS) video driver; omxplayer requires it.
+[pi4]
+dtoverlay=vc4-fkms-v3d
+max_framebuffers=2
+[all]

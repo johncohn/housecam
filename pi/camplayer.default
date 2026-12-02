@@ -1,0 +1,8 @@
+# Settings for camplayer.service (installed to /etc/default/camplayer)
+# After editing:  sudo systemctl restart camplayer
+
+# Stream to display (HLS .m3u8). Find it in the camera's Brownrice embed page.
+CAM_URL=https://streamer4.brownrice.com/schoolhouse1/schoolhouse1.stream/main_playlist.m3u8
+
+# Player: vlc (recommended) | omxplayer | mpv
+PLAYER=vlc

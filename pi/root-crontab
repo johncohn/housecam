@@ -1,0 +1,3 @@
+# root crontab for housecam (installed with: sudo crontab root-crontab)
+# Nightly reboot at 2am local Pi time to clear any slow leaks / stuck state.
+0 2 * * * /sbin/shutdown -r now
