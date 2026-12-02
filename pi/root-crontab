@@ -1,3 +1,8 @@
 # root crontab for housecam (installed with: sudo crontab root-crontab)
 # Nightly reboot at 2am local Pi time to clear any slow leaks / stuck state.
 0 2 * * * /sbin/shutdown -r now
+# Daily at 3:30am: make sure the stream's HTTPS chain still verifies, auto-fetch
+# a new intermediate cert if Brownrice changed it (see housecam-certfix.sh).
+30 3 * * * /usr/local/bin/housecam-certfix >/dev/null 2>&1
+# Also check shortly after each boot.
+@reboot sleep 90 && /usr/local/bin/housecam-certfix >/dev/null 2>&1

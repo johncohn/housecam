@@ -22,9 +22,9 @@ boot → desktop autologin (pi) → camplayer.service → ~/camplayer.sh → cvl
 | `pi/camplayer.sh` | `~/camplayer.sh` | Loops forever playing `CAM_URL` with the chosen player |
 | `pi/camplayer.service` | `/etc/systemd/system/` | Starts the player at boot; restarts it if it exits; restarts it every 3 h |
 | `pi/camplayer.default` | `/etc/default/camplayer` | Settings: `CAM_URL` and `PLAYER` (`vlc` / `omxplayer` / `mpv`) |
-| `pi/root-crontab` | `sudo crontab` | Reboots nightly at 2am (Pi time, America/New_York) |
+| `pi/root-crontab` | `sudo crontab` | Reboots nightly at 2am (Pi time, America/New_York); runs the cert check daily at 3:30am and after each boot |
+| `pi/housecam-certfix.sh` | `/usr/local/bin/housecam-certfix` | Keeps the stream's HTTPS chain trusted by auto-installing the server's intermediate cert (see below) |
 | `pi/xscreensaver` | `~/.xscreensaver` | Screensaver/blanking off |
-| `pi/rapidssl-g1.crt` | `/usr/local/share/ca-certificates/` | Missing intermediate cert so VLC can open the HTTPS stream (see below) |
 | `pi/boot-config.txt` | reference for `/boot/config.txt` | Forces HDMI on at 720p60 |
 | `pi/install.sh` | run on the Pi | Installs/repairs everything above (idempotent, backs up first) |
 | `deploy.sh` | run on your laptop | Copies `pi/` to the Pi and runs `install.sh` |
@@ -95,20 +95,32 @@ tvservice -s                          # HDMI state
 
 **VLC: "Certificate verification failure … issuer is unknown"**
 
-The stream server doesn't send its intermediate certificate, and Buster's 2019 CA bundle
-can't fill the gap. `install.sh` installs `pi/rapidssl-g1.crt` (RapidSSL TLS RSA CA G1,
-issued by DigiCert Global Root G2). **This cert expires 2027-11-02.** If Brownrice
-changes certificates, get the new intermediate with:
+The stream server doesn't send its intermediate certificate (a server misconfiguration),
+and Buster's 2019 CA bundle can't fill the gap. When Brownrice renews its certificate
+(currently expires 2027-02-09), DigiCert may sign it with a different intermediate, so a
+fixed copy of the intermediate isn't a lasting fix.
+
+`housecam-certfix` handles this. It runs at install time, daily at 3:30am, and 90 s after
+boot. If the chain already verifies, it does nothing. Otherwise it reads the
+server's certificate, downloads the intermediate from its "CA Issuers" URL, and installs
+it as `/usr/local/share/ca-certificates/housecam-intermediate-<hash>.crt`. It installs
+the certificate **only if** all of these hold:
+
+- it is a CA certificate,
+- it is signed by a root already in the Pi's trust store,
+- it completes a valid chain for the stream's hostname.
+
+These checks matter because the download is plain HTTP. After installing, it restarts
+the player.
 
 ```bash
-openssl s_client -connect streamer4.brownrice.com:443 -servername streamer4.brownrice.com </dev/null \
-  | openssl x509 -noout -text | grep "CA Issuers"     # download that URL, convert:
-openssl x509 -inform der -in <downloaded>.crt -out pi/rapidssl-g1.crt
+sudo housecam-certfix                      # check / fix now
+sudo CERTFIX_FORCE=1 housecam-certfix      # exercise the full download+verify path
+journalctl -t housecam-certfix             # what it did and when
 ```
 
-Check with
-`openssl s_client -connect streamer4.brownrice.com:443 </dev/null | grep "Verify return"`.
-It should report `0 (ok)`.
+The real fix is on Brownrice's side: their server should send the full chain. Once it
+does, this script will keep reporting "chain OK" and nothing else is needed.
 
 **Why not just show the embed page in a browser?** The Brownrice player auto-pauses
 live video after 10 minutes (`pausetime = 600`) so idle tabs don't waste bandwidth. On
@@ -130,4 +142,5 @@ echo '@/home/pi/restartchrome.sh' | sudo tee -a /etc/xdg/lxsession/LXDE-pi/autos
   Brownrice's 10-minute auto-pause, and Chromium restarting every 15 min via cron.
   Replaced Chromium with a VLC systemd service, fixed the nightly reboot (the old cron
   line had an invalid `root` field in a user crontab), and installed the missing
-  intermediate cert. New power supply ordered.
+  intermediate cert. Added `housecam-certfix` so future certificate changes fix
+  themselves. New power supply ordered.

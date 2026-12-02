@@ -22,13 +22,6 @@ if ! command -v cvlc >/dev/null; then
     sudo apt-get install -y vlc
 fi
 
-echo "== trusting the stream server's intermediate certificate"
-# streamer4.brownrice.com does not send its intermediate cert, and Buster's 2019
-# CA bundle can't build the chain, so VLC refuses HTTPS. Adding RapidSSL TLS RSA
-# CA G1 (issued by DigiCert Global Root G2, expires 2027-11-02) fixes it.
-sudo install -m 644 "$HERE/rapidssl-g1.crt" /usr/local/share/ca-certificates/rapidssl-g1.crt
-sudo update-ca-certificates
-
 echo "== installing player script and service"
 install -m 755 "$HERE/camplayer.sh" ~/camplayer.sh
 sudo install -m 644 "$HERE/camplayer.service" /etc/systemd/system/camplayer.service
@@ -43,7 +36,11 @@ fi
 ( crontab -l 2>/dev/null | grep -v -e restartchrome.sh -e /sbin/shutdown ) | crontab - || true
 pkill -f '[c]hromium-browser' || true
 
-echo "== nightly 2am reboot (root crontab)"
+echo "== cert auto-fix (stream server omits its intermediate cert)"
+sudo install -m 755 "$HERE/housecam-certfix.sh" /usr/local/bin/housecam-certfix
+sudo /usr/local/bin/housecam-certfix || echo "WARNING: certfix failed; see journalctl -t housecam-certfix"
+
+echo "== root crontab: nightly 2am reboot + daily cert check"
 sudo crontab "$HERE/root-crontab"
 
 echo "== screen blanking off"
