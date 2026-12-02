@@ -89,7 +89,17 @@ tvservice -s                          # HDMI state
 2. **Player restarting.** Look for `exited` in `journalctl -u camplayer`. omxplayer
    exits every ~3 min on this live stream ("have a nice day ;)"). That's why VLC is the
    default.
-3. **Is the stream up?** From any computer:
+3. **Picture stutters (on-screen clock freezes, then jumps).** Two VLC settings in
+   `camplayer.sh` fix this. Keep both:
+   - `--no-drop-late-frames --no-skip-frames`: the Pi's hardware decoder hands frames to
+     VLC about 0.6 s "late". By default VLC dropped ~40% of them, giving a few seconds of
+     video then a ~10 s freeze.
+   - `--adaptive-livedelay` (`LIVE_DELAY_MS`, default 40 s behind live): keeps several
+     8 s chunks buffered so playback never runs dry.
+
+   To check, run VLC by hand with `-vv` and count `picture is too late to be displayed`.
+   It should be 0.
+4. **Is the stream up?** From any computer:
    `curl -s https://streamer4.brownrice.com/schoolhouse1/schoolhouse1.stream/main_playlist.m3u8`
    should list recent `.ts` segments with today's date.
 
@@ -143,4 +153,5 @@ echo '@/home/pi/restartchrome.sh' | sudo tee -a /etc/xdg/lxsession/LXDE-pi/autos
   Replaced Chromium with a VLC systemd service, fixed the nightly reboot (the old cron
   line had an invalid `root` field in a user crontab), and installed the missing
   intermediate cert. Added `housecam-certfix` so future certificate changes fix
-  themselves. New power supply ordered.
+  themselves. Fixed stutter (VLC was dropping late hardware-decoded frames; now plays
+  them, ~40 s behind live). New power supply ordered.

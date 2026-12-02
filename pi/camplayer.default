@@ -6,3 +6,7 @@ CAM_URL=https://streamer4.brownrice.com/schoolhouse1/schoolhouse1.stream/main_pl
 
 # Player: vlc (recommended) | omxplayer | mpv
 PLAYER=vlc
+
+# How far behind live to play, in ms (vlc only). Bigger = smoother, more delay.
+# If the on-screen clock freezes then jumps ahead, raise this.
+LIVE_DELAY_MS=40000

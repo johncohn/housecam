@@ -14,6 +14,13 @@
 
 CAM_URL="${CAM_URL:-https://streamer4.brownrice.com/schoolhouse1/schoolhouse1.stream/main_playlist.m3u8}"
 PLAYER="${PLAYER:-vlc}"
+# How far behind live to play (ms). The stream comes in 8 s chunks; playing
+# right at the live edge makes VLC run dry waiting for the next chunk, so the
+# picture freezes and then jumps ahead. 40 s keeps ~5 chunks buffered.
+# (VLC's Pi hardware decoder also delivers frames ~0.6 s "late"; by default VLC
+# drops them, which looked like a few seconds of video then a ~10 s freeze.
+# --no-drop-late-frames/--no-skip-frames below shows them instead.)
+LIVE_DELAY_MS="${LIVE_DELAY_MS:-40000}"
 
 while true; do
     echo "$(date) starting $PLAYER for $CAM_URL"
@@ -28,6 +35,9 @@ while true; do
         *)
             cvlc --fullscreen --no-video-title-show --no-audio --no-osd \
                 --network-caching=4000 --codec=mmal_decoder --vout=mmal_vout \
+                --adaptive-livedelay="$LIVE_DELAY_MS" --adaptive-maxbuffer=$((LIVE_DELAY_MS + 20000)) \
+                --adaptive-lowlatency=0 \
+                --no-drop-late-frames --no-skip-frames \
                 --play-and-exit "$CAM_URL"
             ;;
     esac
