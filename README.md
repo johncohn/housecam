@@ -98,6 +98,12 @@ tvservice -s                          # HDMI state
      8 s chunks buffered so playback never runs dry.
 
    To check, run VLC by hand with `-vv` and count `picture is too late to be displayed`.
+4. **Long freeze that later fixes itself.** The stream server sometimes drops the stream
+   (`HTTP 404` on the playlist in the log). VLC then shows the last frame but doesn't exit.
+   A watchdog in `camplayer.sh` restarts the player if under `STALL_MIN_BYTES` (100 KB)
+   arrive in `STALL_SECS` (90 s). Look for `watchdog:` in `journalctl -u camplayer`.
+   On 2026-12-03 (before the watchdog) one of these froze the screen for ~2 hours, until
+   the 3-hour restart.
    It should be 0.
 4. **Is the stream up?** From any computer:
    `curl -s https://streamer4.brownrice.com/schoolhouse1/schoolhouse1.stream/main_playlist.m3u8`

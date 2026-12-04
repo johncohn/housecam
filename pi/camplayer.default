@@ -10,3 +10,8 @@ PLAYER=vlc
 # How far behind live to play, in ms (vlc only). Bigger = smoother, more delay.
 # If the on-screen clock freezes then jumps ahead, raise this.
 LIVE_DELAY_MS=40000
+
+# Stall watchdog: restart the player if fewer than STALL_MIN_BYTES arrive over
+# the network in STALL_SECS (the stream normally brings ~10-20 KB/s).
+#STALL_SECS=90
+#STALL_MIN_BYTES=100000
