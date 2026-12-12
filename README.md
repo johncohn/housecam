@@ -2,8 +2,17 @@
 
 A Raspberry Pi kiosk that shows a live webcam fullscreen on a TV, all day, unattended.
 
-The display (`housecam2`, a Raspberry Pi 3 Model B on Raspbian 10 "Buster") shows the
-Brownrice-hosted **schoolhouse1** camera:
+## Sites
+
+There are two Pis, each with **its own copy** of the files under `sites/<site>/pi/`.
+Changing or deploying one never touches the other.
+
+| Site | Pi | Address | OS | Player | Deploy |
+|---|---|---|---|---|---|
+| `gabes` | `housecam2`, Pi 3B | `192.168.0.153` | Raspbian 10 Buster | VLC, MMAL hardware decode | `./deploy.sh gabes` |
+| `home` | `housecam1`, Pi 3B | `192.168.68.105` | Raspberry Pi OS 12 Bookworm, X11 desktop | mpv, fed by `housecam-hlsfeed` | `./deploy.sh home` |
+
+Both show the same Brownrice-hosted **schoolhouse1** camera:
 
 - Embed page: <https://live4.brownrice.com/embed/schoolhouse1>
 - Raw stream it actually plays: `https://streamer4.brownrice.com/schoolhouse1/schoolhouse1.stream/main_playlist.m3u8`
@@ -12,35 +21,54 @@ Brownrice-hosted **schoolhouse1** camera:
 ## How it works
 
 ```
-boot → desktop autologin (pi) → camplayer.service → ~/camplayer.sh → cvlc (fullscreen, HW decode)
+boot → desktop autologin (pi) → camplayer.service → ~/camplayer.sh → player (fullscreen)
                                       ▲                    │
-                                      └── restarts on exit ┘   + restart every 3h, reboot nightly 2am
+                                      └── restarts on exit ┘   + stall watchdog, restart every 3h, reboot nightly 2am
 ```
+
+Paths below are relative to `sites/<site>/`.
 
 | Piece | Where on the Pi | What it does |
 |---|---|---|
 | `pi/camplayer.sh` | `~/camplayer.sh` | Loops forever playing `CAM_URL` with the chosen player |
 | `pi/camplayer.service` | `/etc/systemd/system/` | Starts the player at boot; restarts it if it exits; restarts it every 3 h |
 | `pi/camplayer.default` | `/etc/default/camplayer` | Settings: `CAM_URL` and `PLAYER` (`vlc` / `omxplayer` / `mpv`) |
+| `pi/housecam-hlsfeed.sh` | `/usr/local/bin/housecam-hlsfeed` | **home only.** Downloads the stream's 8 s chunks with curl and pipes them into mpv |
 | `pi/root-crontab` | `sudo crontab` | Reboots nightly at 2am (Pi time, America/New_York); runs the cert check daily at 3:30am and after each boot |
 | `pi/housecam-certfix.sh` | `/usr/local/bin/housecam-certfix` | Keeps the stream's HTTPS chain trusted by auto-installing the server's intermediate cert (see below) |
 | `pi/xscreensaver` | `~/.xscreensaver` | Screensaver/blanking off |
-| `pi/boot-config.txt` | reference for `/boot/config.txt` | Forces HDMI on at 720p60 |
+| `pi/boot-config.txt` | reference for `/boot/config.txt` | **gabes only.** Forces HDMI on at 720p60 |
 | `pi/install.sh` | run on the Pi | Installs/repairs everything above (idempotent, backs up first) |
-| `deploy.sh` | run on your laptop | Copies `pi/` to the Pi and runs `install.sh` |
+| `deploy.sh` (repo root) | run on your laptop | `./deploy.sh gabes\|home`: copies that site's `pi/` to its Pi and runs `install.sh` |
 | `legacy/` | — | The old Chromium kiosk, kept for reference only |
 
-The video is decoded by the Pi's GPU (MMAL), so CPU use is ~5–10%. The old setup ran
-the embed page in Chromium 78 at ~65% CPU.
+At Gabe's the video is decoded by the Pi's GPU (MMAL), so CPU use is ~5–10%. The old
+setup ran the embed page in Chromium 78 at ~65% CPU.
+
+### Home Pi (Bookworm) differences
+
+MMAL doesn't exist on Bookworm, and the usual players failed there with this stream:
+
+- **VLC** decodes in software and drops ~2–3 s of every 8 s chunk as "more than 5 seconds
+  of late video", even though the CPU is mostly idle. Under Wayland it also crashed once.
+- **mpv/ffmpeg** never deliver a frame from the live HLS URL: ffmpeg's HLS reader stalls
+  on this server, and the stream's extra data track stalls ffmpeg's format probe.
+- The **Wayland** desktop (labwc + wayvnc) used most of the Pi 3's CPU just to show video.
+
+What works: the desktop switched to **X11** (`raspi-config nonint do_wayland W1`, done by
+`install.sh`; RealVNC's server replaces wayvnc), and `housecam-hlsfeed` downloads each chunk
+with curl and pipes plain MPEG-TS into mpv (software decode, low CPU). 40 s behind live
+(`LIVE_DELAY_MS`, rounded up to 8 s chunks). Old setup backups are in `~/kiosk-backup/` on the Pi.
 
 ## Setup
 
 ### Fresh Pi
 
-1. Flash **Raspberry Pi OS (Legacy) Buster with desktop** (needed for VLC's MMAL hardware
-   decode and omxplayer on a Pi 3). Enable SSH, set the user to `pi`.
+1. Flash the OS. Gabe's setup needs **Raspberry Pi OS (Legacy) Buster with desktop**
+   (for VLC's MMAL hardware decode). The home setup runs on current Bookworm.
+   Enable SSH and set the user to `pi`.
 2. In `sudo raspi-config`: set boot to **Desktop Autologin**, turn **Screen Blanking off**.
-3. Add the `/boot/config.txt` lines from `pi/boot-config.txt`, then reboot.
+3. Gabe's only: add the `/boot/config.txt` lines from `pi/boot-config.txt`, then reboot.
 4. Optional, for Wi-Fi setup without a keyboard: `sudo apt install comitup`. If the Pi
    can't find a known network it broadcasts a hotspot named **HouseCam-Setup**. Join it
    from a phone and pick the apartment Wi-Fi.
@@ -49,15 +77,19 @@ the embed page in Chromium 78 at ~65% CPU.
 ### Deploy / update from a laptop
 
 ```bash
-ssh-copy-id -i ~/.ssh/pi_key pi@<pi-ip>     # once
-./deploy.sh pi@<pi-ip>                       # default: pi@192.168.0.153
+./deploy.sh gabes                  # Gabe's Pi, pi@192.168.0.153
+./deploy.sh home                   # home Pi,   pi@192.168.68.105
+./deploy.sh home pi@<other-ip>     # if its address changes
 ```
+
+The laptop's key (`~/.ssh/pi_key.pub`) must be in the Pi's `~/.ssh/authorized_keys`.
+The home Pi only allows key logins, so add it at the Pi itself the first time.
 
 Or on the Pi itself:
 
 ```bash
-git clone https://github.com/johncohn/housecam ~/housecam
-cd ~/housecam/pi && ./install.sh
+git clone https://github.com/johncohn/housecam ~/housecam-src
+cp -r ~/housecam-src/sites/<site>/pi ~/housecam/ && cd ~/housecam/pi && ./install.sh
 ```
 
 `install.sh` backs up whatever it replaces to `~/kiosk-backup/<timestamp>/`, removes
@@ -73,7 +105,7 @@ and search for `playlistUrl`.
 ## Troubleshooting
 
 ```bash
-ssh -i ~/.ssh/pi_key pi@192.168.0.153
+ssh -i ~/.ssh/pi_key pi@192.168.0.153    # gabes   (home: pi@192.168.68.105)
 systemctl status camplayer            # running?
 journalctl -u camplayer -f            # player starts/exits
 vcgencmd get_throttled                # power: want throttled=0x0
@@ -98,14 +130,14 @@ tvservice -s                          # HDMI state
      8 s chunks buffered so playback never runs dry.
 
    To check, run VLC by hand with `-vv` and count `picture is too late to be displayed`.
+   It should be 0.
 4. **Long freeze that later fixes itself.** The stream server sometimes drops the stream
    (`HTTP 404` on the playlist in the log). VLC then shows the last frame but doesn't exit.
    A watchdog in `camplayer.sh` restarts the player if under `STALL_MIN_BYTES` (100 KB)
    arrive in `STALL_SECS` (90 s). Look for `watchdog:` in `journalctl -u camplayer`.
    On 2026-12-03 (before the watchdog) one of these froze the screen for ~2 hours, until
    the 3-hour restart.
-   It should be 0.
-4. **Is the stream up?** From any computer:
+5. **Is the stream up?** From any computer:
    `curl -s https://streamer4.brownrice.com/schoolhouse1/schoolhouse1.stream/main_playlist.m3u8`
    should list recent `.ts` segments with today's date.
 
@@ -161,3 +193,9 @@ echo '@/home/pi/restartchrome.sh' | sudo tee -a /etc/xdg/lxsession/LXDE-pi/autos
   intermediate cert. Added `housecam-certfix` so future certificate changes fix
   themselves. Fixed stutter (VLC was dropping late hardware-decoded frames; now plays
   them, ~40 s behind live). New power supply ordered.
+- **2026-12-04:** Gabe's: new power supply fixed under-voltage. Added the stall watchdog
+  after a ~2 h freeze on 2026-12-03 caused by the stream server returning 404.
+- **2026-12-11:** Home Pi (`housecam1`, Bookworm) moved from the Chromium kiosk to this
+  setup: X11 desktop, mpv fed by `housecam-hlsfeed`, watchdog, nightly reboot, cert fix.
+  Split the repo into `sites/gabes` and `sites/home`. Home Pi still shows under-voltage
+  (`0x50005`); needs a 5.1 V / 2.5 A supply.

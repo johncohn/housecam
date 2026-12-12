@@ -1,0 +1,5 @@
+! housecam: never blank the screen (installed to ~/.xscreensaver)
+mode:		off
+timeout:	0:10:00
+lock:		False
+dpmsEnabled:	False

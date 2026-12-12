@@ -1,0 +1,17 @@
+# Settings for camplayer.service (installed to /etc/default/camplayer)
+# After editing:  sudo systemctl restart camplayer
+
+# Stream to display (HLS .m3u8). Find it in the camera's Brownrice embed page.
+CAM_URL=https://streamer4.brownrice.com/schoolhouse1/schoolhouse1.stream/main_playlist.m3u8
+
+# Player: mpv (this Pi, Bookworm) | vlc | omxplayer
+PLAYER=mpv
+
+# How far behind live to play, in ms (mpv rounds up to whole 8 s chunks). Bigger = smoother, more delay.
+# If the on-screen clock freezes then jumps ahead, raise this.
+LIVE_DELAY_MS=40000
+
+# Stall watchdog: restart the player if fewer than STALL_MIN_BYTES arrive over
+# the network in STALL_SECS (the stream normally brings ~10-20 KB/s).
+#STALL_SECS=90
+#STALL_MIN_BYTES=100000

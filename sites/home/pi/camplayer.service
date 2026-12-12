@@ -1,0 +1,19 @@
+[Unit]
+Description=Housecam kiosk player (fullscreen camera stream)
+Wants=network-online.target
+After=network-online.target graphical.target
+
+[Service]
+User=pi
+Environment=DISPLAY=:0
+EnvironmentFile=-/etc/default/camplayer
+ExecStart=/home/pi/camplayer.sh
+Restart=always
+RestartSec=5
+# restart every 3h in case the stream ever freezes without exiting
+RuntimeMaxSec=3h
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical.target
